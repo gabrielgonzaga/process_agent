@@ -1,0 +1,17 @@
+apiVersion: apps.googleapis.com/v1alpha1
+kind: Agent
+metadata:
+  name: process-architect-agent
+  version: 0.1.0
+spec:
+  runtime: python3.10
+  entrypoint: agent.process_architect.agent:ProcessArchitectAgent
+  resources:
+    memory: 512Mi
+    cpu: 1000m
+  env:
+    - name: GOOGLE_CLOUD_PROJECT
+      valueFrom:
+        secretKeyRef:
+          name: google-cloud-project
+          key: project_id

@@ -1,0 +1,7 @@
+google-adk>=0.1.22
+pytest>=7.0.0
+google-cloud-spanner>=3.0.0
+jsonschema>=4.0.0
+python-dotenv
+google-cloud-aiplatform>=1.38.0
+cloudpickle>=2.2.1

@@ -1,0 +1,10 @@
+dataset_project_id: "angular-amp-463817-s7"
+dataset_id: "process_architecture"
+dataset_location: "US" # or EU, southamerica-east1, etc.
+
+gemini_enterprise_project: "angular-amp-463817-s7"
+gemini_enterprise_location: "us-central1"
+gemini_enterprise_engine: "gemini-enterprise-17623697_1762369781698"
+
+reasoning_engine_name: "process-architect-agent"
+reasoning_engine_location: "us-central1"

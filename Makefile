@@ -1,0 +1,88 @@
+# Copyright 2025 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+
+# ==============================================================================
+# Installation & Setup
+# ==============================================================================
+
+# Install dependencies using uv package manager
+install:
+	@command -v uv >/dev/null 2>&1 || { echo "uv is not installed. Installing uv..."; curl -LsSf https://astral.sh/uv/0.8.13/install.sh | sh; source $HOME/.local/bin/env; }
+	uv sync
+
+# ==============================================================================
+# Playground Targets
+# ==============================================================================
+
+# Launch local dev playground
+playground:
+	@echo "==============================================================================="
+	@echo "| 🚀 Starting your agent playground...                                        |"
+	@echo "|                                                                             |"
+	@echo "| 💡 Try asking: What's the weather in San Francisco?                         |"
+	@echo "|                                                                             |"
+	@echo "| 🔍 IMPORTANT: Select the 'app' folder to interact with your agent.          |"
+	@echo "==============================================================================="
+	uv run adk web . --port 8501 --reload_agents
+
+# ==============================================================================
+# Backend Deployment Targets
+# ==============================================================================
+
+# Deploy the agent remotely
+deploy:
+	# Export dependencies to requirements file using pip freeze from .venv
+	.venv/bin/pip freeze > app/app_utils/.requirements.txt
+	PYTHONPATH=. .venv/bin/python -m app.app_utils.deploy \
+		--source-packages=./app \
+		--entrypoint-module=app.agent_engine \
+		--entrypoint-object=agent_engine \
+		--requirements-file=app/app_utils/.requirements.txt
+
+# Alias for 'make deploy' for backward compatibility
+backend: deploy
+
+# Run unit and integration tests
+test:
+	uv sync --dev
+	uv run pytest tests/unit && uv run pytest tests/integration
+
+# Run code quality checks (codespell, ruff, ty)
+lint:
+	uv sync --dev --extra lint
+	uv run codespell
+	uv run ruff check . --diff
+	uv run ruff format . --check --diff
+	uv run ty check .
+
+# ==============================================================================
+# Spanner Infrastructure Management
+# ==============================================================================
+
+# Create default (prod) Spanner instance
+spanner-create:
+	uv run python scripts/manage_spanner.py create
+
+# Cleanup default (prod) Spanner instance
+spanner-cleanup:
+	uv run python scripts/manage_spanner.py delete
+
+# Create TEST Spanner instance
+test-env-create:
+	uv run python scripts/manage_spanner.py create --env test
+
+# Cleanup TEST Spanner instance
+test-env-cleanup:
+	uv run python scripts/manage_spanner.py delete --env test
