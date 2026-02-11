@@ -30,18 +30,24 @@ class PromptMixin:
         if not hasattr(self, "prompt_file") or not self.prompt_file:
             # Fallback or return empty if no prompt file specified
             return ""
-
-        # Resolving path relative to this file
-        # File is at: agent/common/agent_utils.py
-        # Prompts are at: agent/prompts/
-        # So we go up one level from 'common' to 'agent', then into 'prompts'
-        base_path = os.path.dirname(os.path.abspath(__file__))
-        prompt_path = os.path.join(base_path, "..", "prompts", self.prompt_file)
         
-        try:
-            with open(prompt_path, "r") as f:
-                return f.read()
-        except FileNotFoundError:
-            logger.warning(f"Prompt file not found at {prompt_path}")
-            return ""
+        return load_system_prompt(self.prompt_file)
+
+
+def load_system_prompt(prompt_file: str) -> str:
+    """
+    Loads the system prompt from the centralized `app/prompts` directory.
+    """
+    # Resolving path relative to this file
+    # File is at: app/common/agent_utils.py
+    # Prompts are at: app/prompts/
+    base_path = os.path.dirname(os.path.abspath(__file__))
+    prompt_path = os.path.join(base_path, "..", "prompts", prompt_file)
+    
+    try:
+        with open(prompt_path, "r") as f:
+            return f.read()
+    except FileNotFoundError:
+        logger.warning(f"Prompt file not found at {prompt_path}")
+        return ""
 

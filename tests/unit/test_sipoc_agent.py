@@ -17,8 +17,7 @@ Unit tests for the SIPOC Agent.
 Verifies correct initialization and prompt loading.
 """
 import pytest
-from app.sipoc.agent import SIPOCAgent
-from app.visualization.agent import VisualizationAgent
+from app.sipoc.agent import sipoc_agent
 from google.adk.models import BaseLlm
 from unittest.mock import MagicMock
 from pydantic import PrivateAttr
@@ -40,7 +39,9 @@ def test_sipoc_agent_initialization(mock_model):
     """
     Verifies that the agent initializes correctly with the expected name and prompt.
     """
-    agent = SIPOCAgent(model=mock_model)
+    agent = sipoc_agent
+    # Inject mock model
+    agent.model = mock_model
     
     assert agent.name == "sipoc_agent"
     assert "SIPOC" in agent.instruction # Checks if prompt was loaded
@@ -48,4 +49,5 @@ def test_sipoc_agent_initialization(mock_model):
     
     # Check that VisualizationAgent is initialized as a tool
     assert len(agent.tools) == 1
-    assert isinstance(agent.tools[0].agent, VisualizationAgent)
+    # Check by name as we removed the class
+    assert agent.tools[0].agent.name == "visualization_agent"

@@ -22,7 +22,7 @@ from dotenv import load_dotenv
 os.environ["GOOGLE_CLOUD_SPANNER_DISABLE_BUILTIN_METRICS"] = "true"
 
 from google.cloud import spanner
-from app.process_architect.agent import ProcessArchitectAgent
+from app.process_architect.agent import process_architect_agent
 from app.common.vertex_gemini import VertexGemini
 from google.adk.runners import Runner
 from google.adk.sessions.in_memory_session_service import InMemorySessionService
@@ -69,7 +69,9 @@ async def run_async_test():
         project=project_id,
         location=location
     )
-    agent = ProcessArchitectAgent(model=model)
+    # Inject model into the singleton agent (patching it for this test run)
+    agent = process_architect_agent
+    agent.model = model
     
     # 3. Define the prompt
     prompt_text = (

@@ -15,55 +15,23 @@
 import os
 from google.adk import Agent
 from google.adk.models import BaseLlm as Model
+
 try:
-    # Relative imports for checking package context
-    from ..common.vertex_gemini import VertexGemini
-    from ..common.agent_utils import PromptMixin
-    from ..visualization.agent import VisualizationAgent
+    # Relative imports
+    from ..common.agent_utils import load_system_prompt
+    from ..visualization.agent import visualization_agent
 except ImportError:
-    # Fallback imports for running as a standalone script
-    from common.vertex_gemini import VertexGemini
-    from common.agent_utils import PromptMixin
-    from visualization.agent import VisualizationAgent
+    # Fallback imports
+    from common.agent_utils import load_system_prompt
+    from visualization.agent import visualization_agent
 
 from google.adk.tools import AgentTool
-from typing import ClassVar
 
+sipoc_agent = Agent(
+    name="sipoc_agent",
+    model="gemini-2.5-flash",
+    description="Agent responsible for converting process descriptions into structured JSON data conforming to the SIPOC model.",
+    instruction=load_system_prompt("sipoc_system.md"),
+    tools=[AgentTool(agent=visualization_agent)]
+)
 
-class SIPOCAgent(Agent, PromptMixin):
-    """
-    Agent responsible for converting process descriptions into structured JSON data conforming to the SIPOC model.
-    """
-    prompt_file: ClassVar[str] = "sipoc_system.md"
-    system_prompt: str = ""
-
-    def __init__(self, model: Model = None):
-        """Initializes the SIPOC Agent with a Vertex Gemini model."""
-        if model is None:
-            model = VertexGemini(
-                model="gemini-2.5-flash",
-                project=os.getenv("GOOGLE_CLOUD_PROJECT"),
-                location=os.getenv("GOOGLE_CLOUD_LOCATION")
-            )
-            
-        prompt = self._load_system_prompt()
-        visualization_agent = VisualizationAgent()
-        
-        super().__init__(
-            # OBS: passing model object as kwargs
-            name="sipoc_agent", 
-            model=model,
-            instruction=prompt,
-            tools=[AgentTool(agent=visualization_agent)]
-        )
-        self.system_prompt = prompt
-
-# Expose for ADK loader
-model_config = {
-    "model": os.getenv("MODEL_NAME", "gemini-2.5-flash"),
-    "project": os.getenv("GOOGLE_CLOUD_PROJECT"),
-    "location": os.getenv("GOOGLE_CLOUD_LOCATION"),
-    "vertexai": True
-}
-kwargs = {k: v for k, v in model_config.items() if v}
-root_agent = SIPOCAgent(model=VertexGemini(**kwargs))

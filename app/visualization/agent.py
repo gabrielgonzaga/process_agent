@@ -61,56 +61,28 @@ except ImportError:
     pass
 
 try:
-    from ..common.vertex_gemini import VertexGemini
-    from ..common.agent_utils import PromptMixin
+    from ..common.agent_utils import load_system_prompt
     from ..tools.visualization import VisualizationToolset
 except ImportError:
-    from common.vertex_gemini import VertexGemini
-    from common.agent_utils import PromptMixin
+    from common.agent_utils import load_system_prompt
     from tools.visualization import VisualizationToolset
 
 load_dotenv()
 
-class VisualizationAgent(Agent, PromptMixin):
-    """
-    Agent responsible for handling visualization for process management tasks.
-    """
-    prompt_file: ClassVar[str] = "visualization_agent.md"
-    system_prompt: str = ""
+visualization_toolset = VisualizationToolset()
 
-    def __init__(self, model: Model = None):
-        """Initializes the Visualization Agent with a Vertex Gemini model."""
-        if model is None:
-            model = VertexGemini(
-                model="gemini-2.5-flash",
-                project=os.getenv("GOOGLE_CLOUD_PROJECT"),
-                location=os.getenv("GOOGLE_CLOUD_LOCATION")
-            )
+visualization_agent = Agent(
+    name="visualization_agent",
+    model="gemini-2.5-flash",
+    description="Agent responsible for handling all visualization tasks for processes management.",
+    instruction=load_system_prompt("visualization_agent.md"),
+    tools=[
+        visualization_toolset
+    ],
+    before_model_callback=skip_summarization
+)
 
-        prompt = self._load_system_prompt()
+# Root agent is same as visualization_agent for this module if needed, 
+# but usually it's used as a tool found in other agents.
+root_agent = visualization_agent
 
-        visualization_toolset = VisualizationToolset()
-        
-        super().__init__(
-            name="visualization_agent", 
-            model=model,
-            description="Agent responsible for handling all visualization tasks for processes management.",
-            instruction=prompt,
-            tools=[
-                visualization_toolset
-            ],
-            before_model_callback=skip_summarization
-        )
-        self.system_prompt = prompt
-
-# Expose for ADK loader
-model_config = {
-    "model": os.getenv("MODEL_NAME", "gemini-2.5-flash"),
-    "project": os.getenv("GOOGLE_CLOUD_PROJECT"),
-    "location": os.getenv("GOOGLE_CLOUD_LOCATION"),
-    "vertexai": True
-}
-
-kwargs = {k: v for k, v in model_config.items() if v}
-
-root_agent = VisualizationAgent(model=VertexGemini(**kwargs))

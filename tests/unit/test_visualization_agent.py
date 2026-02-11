@@ -18,7 +18,7 @@ Verifies correct initialization and toolset integration.
 """
 import pytest
 import json
-from app.visualization.agent import VisualizationAgent
+from app.visualization.agent import visualization_agent
 from google.adk.models import BaseLlm
 from unittest.mock import MagicMock
 from pydantic import PrivateAttr
@@ -41,7 +41,9 @@ def test_visualization_agent_initialization(mock_model):
     """
     Verifies that the agent initializes correctly with the expected name and prompt.
     """
-    agent = VisualizationAgent(model=mock_model)
+    agent = visualization_agent
+    # Inject mock model
+    agent.model = mock_model
     
     assert agent.name == "visualization_agent"
     

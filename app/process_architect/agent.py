@@ -24,20 +24,18 @@ from google.adk.models import BaseLlm as Model
 from google.adk.tools import AgentTool
 
 try:
-    from ..common.vertex_gemini import VertexGemini
-    from ..common.agent_utils import PromptMixin
-    from ..sipoc.agent import SIPOCAgent
+    from ..common.agent_utils import load_system_prompt
+    from ..sipoc.agent import sipoc_agent
     from ..tools.governance import GovernanceTool
-    from ..visualization.agent import VisualizationAgent
+    from ..visualization.agent import visualization_agent
 except ImportError:
-    # Fallback for when running as top-level package (e.g. via adk run app which might load app.py directly)
-    from common.vertex_gemini import VertexGemini
-    from common.agent_utils import PromptMixin
-    from sipoc.agent import SIPOCAgent
+    # Fallback for when running as top-level package
+    from common.agent_utils import load_system_prompt
+    from sipoc.agent import sipoc_agent
     from tools.governance import GovernanceTool
-    from visualization.agent import VisualizationAgent
+    from visualization.agent import visualization_agent
 
-from typing import Optional, ClassVar
+from typing import Optional
 from google.adk.models import LlmRequest, LlmResponse
 from google.genai import types
 
@@ -62,57 +60,25 @@ def skip_summarization(callback_context, llm_request: LlmRequest) -> Optional[Ll
                     )
     return None
 
-class ProcessArchitectAgent(Agent, PromptMixin):
-    """
-    Root Agent that orchestrates the business processes creation, analysis and evolution.
-    Also handles governance.
-    """
-    prompt_file: ClassVar[str] = "process_architect_system.md"
-    system_prompt: str = ""
+governance_tool = GovernanceTool()
 
-    def __init__(self, model: Model = None):
-        if model is None:
-            model = VertexGemini(
-                model="gemini-2.5-flash",
-                project=os.getenv("GOOGLE_CLOUD_PROJECT"), 
-                location=os.getenv("GOOGLE_CLOUD_LOCATION")
-            )
-            
-        prompt = self._load_system_prompt()
+process_architect_agent = Agent(
+    name="process_architect",
+    model="gemini-2.5-flash",
+    instruction=load_system_prompt("process_architect_system.md"),
+    tools=[
+        # 1. SIPOC Agent: Extracts structured process elements
+        AgentTool(agent=sipoc_agent), 
+        # 2. Governance: Logs changes and upserts process definitions to database
+        governance_tool.log_change, 
+        governance_tool.upsert_process,
+        governance_tool.log_communication,
+        governance_tool.find_process,
+        # 3. Visualization Agent: Visualizes the process flow
+        AgentTool(agent=visualization_agent),
+    ],
+    before_model_callback=skip_summarization
+)
 
-        sipoc_agent = SIPOCAgent()
-        governance_tool = GovernanceTool()
-        visualization_agent = VisualizationAgent()
+root_agent = process_architect_agent
 
-        super().__init__(
-            name="process_architect", 
-            model=model,
-            instruction=prompt,
-            tools=[
-                # 1. SIPOC Agent: Extracts structured process elements (Suppliers, Inputs, Process, Outputs, Customers)
-                AgentTool(agent=sipoc_agent), 
-                # 2. Governance: Logs changes and upserts process definitions to database (Spanner/SQLite)
-                governance_tool.log_change, 
-                governance_tool.upsert_process,
-                governance_tool.log_communication,
-                governance_tool.find_process,
-                # 3. Visualization Agent: Visualizes the process flow
-                AgentTool(agent=visualization_agent),
-            ],
-            before_model_callback=skip_summarization
-        )
-        self.system_prompt = prompt
-        # Use private attributes to avoid Pydantic serialization attempts
-        self._governance_tool = governance_tool
-
-# Expose for ADK loader
-model_config = {
-    "model": os.getenv("MODEL_NAME", "gemini-2.5-flash"),
-    "project": os.getenv("GOOGLE_CLOUD_PROJECT"),
-    "location": os.getenv("GOOGLE_CLOUD_LOCATION"),
-    "vertexai": True
-}
-
-# Only pass keys if they exist to avoid passing None
-kwargs = {k: v for k, v in model_config.items() if v}
-root_agent = ProcessArchitectAgent(model=VertexGemini(**kwargs))

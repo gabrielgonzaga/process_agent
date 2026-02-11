@@ -17,8 +17,8 @@ Unit tests for the Process Architect Agent (Root).
 Verifies correct initialization of sub-agents and tools.
 """
 import pytest
-from app.process_architect.agent import ProcessArchitectAgent
-from app.sipoc.agent import SIPOCAgent
+from app.process_architect.agent import process_architect_agent
+from app.sipoc.agent import sipoc_agent
 from google.adk.models import BaseLlm
 from unittest.mock import MagicMock
 from pydantic import PrivateAttr
@@ -40,7 +40,8 @@ def test_process_architect_initialization(mock_model):
     """
     Verifies that the root agent initializes its sub-agents and tools correctly.
     """
-    agent = ProcessArchitectAgent(model=mock_model)
+    agent = process_architect_agent
+    agent.model = mock_model
     
     assert agent.name == "process_architect"
     assert "Process Architect" in agent.instruction
@@ -63,7 +64,5 @@ def test_process_architect_initialization(mock_model):
     assert agent.tools[4].__name__ == "find_process"
 
     # 6. Visualization Agent
-    from app.visualization.agent import VisualizationAgent
     assert isinstance(agent.tools[5], AgentTool)
-    assert isinstance(agent.tools[5].agent, VisualizationAgent)
     assert agent.tools[5].agent.name == "visualization_agent"
