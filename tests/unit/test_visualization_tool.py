@@ -14,7 +14,7 @@
 
 import unittest
 import asyncio
-from app.tools.visualization import VisualizationToolset
+from app.tools.visualization import A2UIVisualizationToolset as VisualizationToolset
 
 class TestVisualizationToolset(unittest.TestCase):
     def setUp(self):

@@ -1,0 +1,25 @@
+.gcloudignore
+.git
+.gitignore
+
+# node
+node_modules/
+npm-debug.log
+yarn-error.log
+
+# python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+.env
+uv.lock
+
+# build
+build/
+.streamlit/
+
+# macos
+.DS_Store

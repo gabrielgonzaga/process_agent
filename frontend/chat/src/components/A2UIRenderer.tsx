@@ -2,6 +2,7 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import { ProcessOverviewGraph } from './ProcessOverviewGraph';
+import { Mermaid } from './Mermaid';
 
 interface A2UIComponent {
     type: string;
@@ -20,7 +21,24 @@ export function A2UIRenderer({ content, onAction, className = '' }: A2UIRenderer
     if (typeof content === 'string') {
         return (
             <div className={`prose prose-sm max-w-none ${className || 'text-slate-700'}`}>
-                <ReactMarkdown>{content}</ReactMarkdown>
+                <ReactMarkdown
+                    components={{
+                        code(props) {
+                            const { children, className, node, ...rest } = props
+                            const match = /language-(\w+)/.exec(className || '')
+                            if (match && match[1] === 'mermaid') {
+                                return <Mermaid chart={String(children).replace(/\n$/, '')} />
+                            }
+                            return (
+                                <code {...rest} className={className}>
+                                    {children}
+                                </code>
+                            )
+                        }
+                    }}
+                >
+                    {content}
+                </ReactMarkdown>
             </div>
         );
     }

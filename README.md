@@ -90,14 +90,23 @@ USE_LOCAL_DB=true uv run python run_local.py
 
 > **Note:** We use `run_local.py` instead of `adk run` to apply critical monkeypatches for Pydantic V2 compatibility. See [Architecture Problems](architecture/problems.md) for details.
 
-### 3. Run the Frontend (A2UI)
+### 3. Deploy to Agent Engine
+To deploy the agent to Vertex AI Agent Engine:
+
+```bash
+# Deploy to Agent Engine (uses GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION from .env)
+make deploy
+```
+
+### 4. Run the Frontend (A2UI = True)
 The frontend allows you to visualize and interact with the process maps.
 
 ```bash
-cd app/visualization/chat
+cd frontend/chat
 npm install
 npm run dev
 ```
+
 *(Runs on http://localhost:5173)*
 
 ### Features

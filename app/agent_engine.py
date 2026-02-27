@@ -14,8 +14,8 @@
 
 import logging
 import os
+import sys
 from typing import Any
-
 from app.common.pydantic_patch import apply_pydantic_patch
 
 # Apply patch before importing adk
@@ -28,12 +28,10 @@ from google.adk.artifacts import GcsArtifactService, InMemoryArtifactService
 from google.cloud import logging as google_cloud_logging
 from vertexai.agent_engines.templates.adk import AdkApp
 
-from .app import app as adk_app
+from .server import app as adk_app
 
 # Load environment variables from .env file at runtime
 load_dotenv()
-
-
 
 
 from google.genai import types

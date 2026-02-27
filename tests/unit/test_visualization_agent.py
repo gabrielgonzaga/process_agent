@@ -22,7 +22,7 @@ from app.visualization.agent import visualization_agent
 from google.adk.models import BaseLlm
 from unittest.mock import MagicMock
 from pydantic import PrivateAttr
-from app.tools.visualization import VisualizationToolset
+from app.tools.visualization import A2UIVisualizationToolset as VisualizationToolset
 
 class MockLlm(BaseLlm):
     _mock_gen: MagicMock = PrivateAttr(default_factory=MagicMock)

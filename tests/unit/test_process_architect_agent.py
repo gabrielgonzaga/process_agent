@@ -55,14 +55,11 @@ def test_process_architect_initialization(mock_model):
     assert hasattr(agent.tools[2], '__name__')
     assert agent.tools[2].__name__ == "upsert_process"
 
-    # 4. Governance Tool (log_communication)
+
+    # 4. Governance Tool (find_process)
     assert hasattr(agent.tools[3], '__name__')
-    assert agent.tools[3].__name__ == "log_communication"
+    assert agent.tools[3].__name__ == "find_process"
 
-    # 5. Governance Tool (find_process)
-    assert hasattr(agent.tools[4], '__name__')
-    assert agent.tools[4].__name__ == "find_process"
-
-    # 6. Visualization Agent
-    assert isinstance(agent.tools[5], AgentTool)
-    assert agent.tools[5].agent.name == "visualization_agent"
+    # 5. Visualization Agent
+    assert isinstance(agent.tools[4], AgentTool)
+    assert agent.tools[4].agent.name == "visualization_agent"

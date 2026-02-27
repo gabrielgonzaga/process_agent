@@ -26,25 +26,33 @@ from app.tools.governance import GovernanceTool
 
 logger = logging.getLogger(__name__)
 
-class VisualizationToolset(BaseToolset):
+class BasicVisualizationToolset(BaseToolset):
     """
-    A Toolset that provides tools to visualize structured process data (SIPOC) in different formats.
+    A Toolset that provides the main visualization tools and a basic link to the standalone visualization app.
     """
     
     def __init__(self, prefix: str = "visualization_"):
         super().__init__()
         self.prefix = prefix
         self.governance_tool = GovernanceTool()
-        
-        # Create wrappers to set the correct name/doc for FunctionTool
+
+        def list_processes_wrapper(filter_name: Optional[str] = None, tool_context: ToolContext = None) -> List[Dict]:
+            """Lists available processes.
+            
+            Args:
+                filter_name: Optional filter to search for processes by name (case-insensitive partial match).
+            """
+            return self.list_processes(filter_name)
+            
+        list_processes_wrapper.__name__ = f"{self.prefix}list_processes"
+
         def to_markdown_wrapper(process_data: ProcessData, tool_context: ToolContext = None) -> str:
             """Converts SIPOC process structured data to Markdown format."""
-            # Pydantic model is automatically validated by ADK/FunctionTool
             proc_dict = process_data.model_dump() if hasattr(process_data, 'model_dump') else process_data
             return self.to_markdown(proc_dict)
         
         to_markdown_wrapper.__name__ = f"{self.prefix}to_markdown"
-        
+
         def to_mermaid_wrapper(process_data: ProcessData, tool_context: ToolContext = None) -> str:
             """Converts SIPOC process structured data to Mermaid flowchart format."""
             proc_dict = process_data.model_dump() if hasattr(process_data, 'model_dump') else process_data
@@ -52,42 +60,50 @@ class VisualizationToolset(BaseToolset):
             
         to_mermaid_wrapper.__name__ = f"{self.prefix}to_mermaid"
 
-        def to_process_overview_wrapper(
-            process_data: Optional[ProcessData] = None, 
-            process_id: Optional[str] = None, 
-            graph_query: Optional[dict] = None,
+        def to_process_view_wrapper(
+            process_id: str, 
             tool_context: ToolContext = None
         ) -> str:
-            """ Generates a high-level visual overview of a process. This tool renders a graphical node-edge diagram.
+            """ Gets the link to the standalone visualization dashboard for a process.
             
             Args:
-                process_data: The full process data structure (optional).
-                process_id: The ID of the process to fetch/show (optional).
-                graph_query: Filter/Highlighted nodes query.
-                tool_context: Context for tool execution (injected automatically).
+                process_id: The exact numerical ID of the process to fetch/show (e.g., '793069672991153140'). Do not use the process key or name.
             """
-            logger.debug(f"VisualizationWrapper called with process_data: {process_data}")
+            import os
+            base_url = os.environ.get("VISUALIZATION_URL", "http://localhost:8501")
             
-            # Convert Pydantic model to dict if present
-            if process_data:
-                proc_dict = process_data.model_dump() if hasattr(process_data, 'model_dump') else process_data
-            else:
-                proc_dict = None
+            # Ensure we're using the numeric ID in case the LLM passed a key or name
+            if not str(process_id).isdigit():
+                found_processes = self.list_processes(process_id)
+                if found_processes:
+                    process_id = str(found_processes[0].get("id", process_id))
 
-            res = self.render_process_view(proc_dict, process_id, graph_query)
-            return json.dumps(res)
+            return f"Visualization available at: {base_url}?process_id={process_id}"
 
-        to_process_overview_wrapper.__name__ = f"{self.prefix}to_process_overview"
+        to_process_view_wrapper.__name__ = f"{self.prefix}to_process_view"
         
+        self._list_processes_tool = FunctionTool(func=list_processes_wrapper)
         self._to_markdown_tool = FunctionTool(func=to_markdown_wrapper)
         self._to_mermaid_tool = FunctionTool(func=to_mermaid_wrapper)
-        self._to_process_overview_tool = FunctionTool(func=to_process_overview_wrapper)
+        self._to_process_view_tool = FunctionTool(func=to_process_view_wrapper)
 
     async def get_tools(self, readonly_context: Optional[ReadonlyContext] = None) -> List[BaseTool]:
-        return [self._to_markdown_tool, self._to_mermaid_tool, self._to_process_overview_tool]
+        return [self._list_processes_tool, self._to_markdown_tool, self._to_mermaid_tool, self._to_process_view_tool]
         
     async def close(self) -> None:
         pass
+
+    def list_processes(self, filter_name: Optional[str] = None) -> List[Dict]:
+        """
+        Lists available processes using the GovernanceTool.
+        
+        Args:
+            filter_name: Optional filter to search for processes by name (case-insensitive partial match).
+            
+        Returns:
+            List of dicts with id, name, key, owner_id.
+        """
+        return self.governance_tool.find_process(filter_name)
 
     def to_markdown(self, process_data: Dict) -> str:
         """ Converts process data to a Markdown representation.
@@ -154,7 +170,7 @@ class VisualizationToolset(BaseToolset):
         process_info = process_data.get("process", {})
         if isinstance(process_info, list): process_info = process_info[0] if process_info else {}
             
-        process_name = process_info.get("name", "ProcessFlow")
+        process_name = process_info.get("name", "ProcessFlow").replace('"', "'")
         safe_name = "".join(c for c in process_name if c.isalnum()) or "Process"
         
         mermaid_lines = ["graph TD", f"    subgraph {safe_name}[\"{process_name}\"]", "    direction TB"]
@@ -178,7 +194,7 @@ class VisualizationToolset(BaseToolset):
         for sl in sorted(swimlanes, key=lambda x: x.get("order_index", 0)):
             sl_id = sl.get("id")
             safe_sl_id = f"sl_{sl_id}".replace("-", "_")
-            role_name = role_map.get(sl.get("role_id"), "Role")
+            role_name = role_map.get(sl.get("role_id"), "Role").replace('"', "'")
             
             mermaid_lines.append(f"    subgraph {safe_sl_id}[\"{role_name}\"]")
             mermaid_lines.append("    direction TB")
@@ -220,10 +236,50 @@ class VisualizationToolset(BaseToolset):
                 
                 mermaid_lines.append(f"    {safe_from} {arrow} {safe_to}")
 
-        mermaid_lines.append("    end") # End structure
         mermaid_lines.append("    end") # End main graph
         
-        return "\n".join(mermaid_lines)
+        return "```mermaid\n" + "\n".join(mermaid_lines) + "\n```"
+
+class A2UIVisualizationToolset(BasicVisualizationToolset):
+    """
+    A Toolset that provides tools to visualize structured process data (SIPOC) in different formats (A2UI payload).
+    """
+    
+    def __init__(self, prefix: str = "visualization_"):
+        super().__init__(prefix)
+
+        def to_process_overview_wrapper(
+            process_data: Optional[ProcessData] = None, 
+            process_id: Optional[str] = None, 
+            graph_query: Optional[dict] = None,
+            tool_context: ToolContext = None
+        ) -> str:
+            """ Generates a high-level visual overview of a process. This tool renders a graphical node-edge diagram.
+            
+            Args:
+                process_data: The full process data structure (optional).
+                process_id: The ID of the process to fetch/show (optional).
+                graph_query: Filter/Highlighted nodes query.
+                tool_context: Context for tool execution (injected automatically).
+            """
+            logger.debug(f"VisualizationWrapper called with process_data: {process_data}")
+            
+            # Convert Pydantic model to dict if present
+            if process_data:
+                proc_dict = process_data.model_dump() if hasattr(process_data, 'model_dump') else process_data
+            else:
+                proc_dict = None
+
+            res = self.render_process_view(proc_dict, process_id, graph_query)
+            return json.dumps(res)
+
+        to_process_overview_wrapper.__name__ = f"{self.prefix}to_process_overview"
+        
+        self._to_process_overview_tool = FunctionTool(func=to_process_overview_wrapper)
+
+    async def get_tools(self, readonly_context: Optional[ReadonlyContext] = None) -> List[BaseTool]:
+        base_tools = await super().get_tools(readonly_context)
+        return base_tools + [self._to_process_overview_tool]
 
     def render_process_view(self, process_data: Optional[Dict] = None, process_id: Optional[str] = None, graph_query: Optional[Dict] = None) -> Dict:
         """
@@ -255,15 +311,4 @@ class VisualizationToolset(BaseToolset):
             "props": props
         }
 
-    def list_processes(self, filter_name: Optional[str] = None) -> List[Dict]:
-        """
-        Lists available processes using the GovernanceTool.
-        
-        Args:
-            filter_name: Optional filter to search for processes by name (case-insensitive partial match).
-            
-        Returns:
-            List of dicts with id, name, key, owner_id.
-        """
-        return self.governance_tool.find_process(filter_name)
 

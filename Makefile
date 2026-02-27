@@ -41,15 +41,31 @@ playground:
 # Backend Deployment Targets
 # ==============================================================================
 
-# Deploy the agent remotely
+# Deploy the agent remotely (Standalone - No A2UI)
 deploy:
 	# Export dependencies to requirements file using pip freeze from .venv
-	.venv/bin/pip freeze > app/app_utils/.requirements.txt
+	uv pip freeze | grep -v '^-e' | grep -v 'graphviz' > app/app_utils/.requirements.txt
+	@if [ ! -f frontend_url.cfg ]; then echo "Error: frontend_url.cfg not found. Please run 'make deploy-process-frontend' first."; exit 1; fi
 	PYTHONPATH=. .venv/bin/python -m app.app_utils.deploy \
-		--source-packages=./app \
+		--source-packages=app \
 		--entrypoint-module=app.agent_engine \
 		--entrypoint-object=agent_engine \
-		--requirements-file=app/app_utils/.requirements.txt
+		--requirements-file=app/app_utils/.requirements.txt \
+		--display-name="process-architect-agent" \
+		--set-env-vars="A2UI_ENABLED=false,VISUALIZATION_URL=$$(cat frontend_url.cfg)"
+
+
+# Deploy the agent remotely (With A2UI)
+deploy-a2ui:
+	# Export dependencies to requirements file using pip freeze from .venv
+	uv pip freeze | grep -v '^-e' | grep -v 'graphviz' > app/app_utils/.requirements.txt
+	PYTHONPATH=. .venv/bin/python -m app.app_utils.deploy \
+		--source-packages=app \
+		--entrypoint-module=app.agent_engine \
+		--entrypoint-object=agent_engine \
+		--requirements-file=app/app_utils/.requirements.txt \
+		--display-name="process-architect-agent-a2ui" \
+		--set-env-vars="A2UI_ENABLED=true"
 
 # Alias for 'make deploy' for backward compatibility
 backend: deploy
@@ -86,3 +102,36 @@ test-env-create:
 # Cleanup TEST Spanner instance
 test-env-cleanup:
 	uv run python scripts/manage_spanner.py delete --env test
+
+# ==============================================================================
+# Frontend Management
+# ==============================================================================
+
+# Run the chat frontend locally
+frontend:
+	cd frontend/chat && npm install && npm run dev
+
+# Build the chat frontend
+frontend-build:
+	cd frontend/chat && npm install && npm run build
+
+# Run the process flow visualizer locally
+visualizer:
+	cd frontend/process-flow-visualizer && npm install && npm run dev
+
+# Build the process flow visualizer
+visualizer-build:
+	cd frontend/process-flow-visualizer && npm install && npm run build
+
+# Run the process flow visualizer locally via Streamlit
+streamlit-visualizer:
+	cd frontend/process-flow-visualizer-streamlit-app && uv run streamlit run app.py
+
+# Deploy the Streamlit process flow visualizer to Cloud Run
+deploy-process-frontend:
+	gcloud run deploy process-flow-visualizer \
+		--source frontend/process-flow-visualizer-streamlit-app \
+		--region us-central1 \
+		--project angular-amp-463817-s7 \
+		--format="value(status.url)" > frontend_url.cfg
+	@echo "Frontend deployed successfully. URL saved to frontend_url.cfg: $$(cat frontend_url.cfg)"

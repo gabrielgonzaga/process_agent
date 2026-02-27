@@ -161,21 +161,7 @@ class SQLiteGovernanceTool:
             )
         """)
 
-        # 10. Communication Log
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS process_communication_log (
-                id INTEGER PRIMARY KEY,
-                process_id INTEGER NOT NULL,
-                communication_date TEXT DEFAULT CURRENT_TIMESTAMP,
-                channel TEXT,
-                message TEXT,
-                acknowledgement BOOLEAN DEFAULT 0,
-                sender TEXT,
-                recipient TEXT,
-                metadata TEXT,
-                FOREIGN KEY (process_id) REFERENCES process(id)
-            )
-        """)
+
         
         conn.commit()
         conn.close()
@@ -190,6 +176,10 @@ class SQLiteGovernanceTool:
             
             # 1. Process
             process_info = process_data.get("process", {})
+            # Fix for flattened data: if process_info is empty but we have top-level fields
+            if not process_info and ("name" in process_data or "key" in process_data):
+                 process_info = process_data
+            
             process_id = self._upsert_process_table(cursor, process_info)
 
             # 2. Version
@@ -485,45 +475,6 @@ class SQLiteGovernanceTool:
             )
         )
         return True
-
-    def log_communication(self, process_key: str, message: str, channel: str = "EMAIL", sender: str = "SYSTEM", recipient: str = None, acknowledgement: bool = False, metadata: dict = None) -> bool:
-        """
-        Logs a communication event.
-        """
-        conn = self._get_connection()
-        try:
-            cursor = conn.cursor()
-            cursor.execute("SELECT id FROM process WHERE process_key = ?", (process_key,))
-            row = cursor.fetchone()
-            if not row:
-                logger.warning(f"Process key '{process_key}' not found (SQLite).")
-                return False
-            
-            process_id = row["id"]
-            new_id = uuid.uuid4().int & (1<<63)-1
-            
-            cursor.execute(
-                """
-                INSERT INTO process_communication_log (
-                    id, process_id, communication_date, channel, 
-                    message, acknowledgement, sender, recipient, metadata
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    new_id, process_id, datetime.now(timezone.utc).isoformat(), channel,
-                    message, acknowledgement, sender, recipient, 
-                    json.dumps(metadata) if metadata else None
-                )
-            )
-            conn.commit()
-            return True
-            
-        except Exception as e:
-            conn.rollback()
-            logger.error(f"Error logging communication (SQLite): {e}")
-            return False
-        finally:
-            conn.close()
 
     def check_expiry(self, processes: list) -> list:
         """

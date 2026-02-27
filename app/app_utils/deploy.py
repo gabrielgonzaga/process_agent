@@ -26,11 +26,22 @@ import google.auth
 import vertexai
 from vertexai._genai import _agent_engines_utils
 from vertexai._genai.types import AgentEngine, AgentEngineConfig
+from dotenv import load_dotenv
+import os
+import shutil
+import tempfile
+import contextlib
+import fnmatch
+from pathlib import Path
+
+load_dotenv()
 
 # Suppress google-cloud-storage version compatibility warning
 warnings.filterwarnings(
     "ignore", category=FutureWarning, module="google.cloud.aiplatform"
 )
+
+logger = logging.getLogger(__name__)
 
 
 def generate_class_methods_from_agent(agent_instance: Any) -> list[dict[str, Any]]:
@@ -49,6 +60,76 @@ def generate_class_methods_from_agent(agent_instance: Any) -> list[dict[str, Any
         _agent_engines_utils._to_dict(method_spec) for method_spec in class_methods_spec
     ]
     return class_methods_list
+
+
+@contextlib.contextmanager
+def create_clean_packages(source_packages: list[str]) -> list[str]:
+    """Create temporary clean copies of source packages excluding large/unwanted files."""
+    
+    with tempfile.TemporaryDirectory(dir=os.getcwd()) as temp_dir:
+        clean_paths = []
+        temp_dir_name = os.path.basename(temp_dir)
+
+        def custom_ignore_patterns(path, names):
+            ignored = set()
+            # Ignore the temp directory itself to prevent infinite recursion
+            if temp_dir_name in names:
+                ignored.add(temp_dir_name)
+            
+            # Standard ignores
+            for pattern in [
+                "node_modules",
+                ".adk",
+                "__pycache__",
+                "*.pyc",
+                ".git",
+                ".DS_Store",
+                "*.db",
+                "*.lock",
+                ".venv",
+                "venv",
+                ".pytest_cache",
+                "site-packages",
+                "tmp*", # Catch other temp directories
+                "deployment_metadata.json",
+                "deploy.log",
+                ".terraform",
+            ]:
+                ignored.update(fnmatch.filter(names, pattern))
+            return ignored
+
+        for pkg_path in source_packages:
+            src_path = Path(pkg_path).resolve()
+            if not src_path.exists():
+                logger.warning(f"Source package not found: {src_path}")
+                continue
+            
+            dest_path = Path(temp_dir) / src_path.name
+            logger.info(f"Staging clean package: {src_path} -> {dest_path}")
+            
+            if src_path.is_dir():
+                shutil.copytree(src_path, dest_path, ignore=custom_ignore_patterns)
+            else:
+                shutil.copy2(src_path, dest_path)
+            
+            clean_paths.append(str(dest_path))
+        
+        # Verify package size
+        total_size = 0
+        for path in clean_paths:
+            for root, _, files in os.walk(path):
+                for f in files:
+                    fp = os.path.join(root, f)
+                    if not os.path.islink(fp):
+                        total_size += os.path.getsize(fp)
+        
+        size_mb = total_size / (1024 * 1024)
+        logger.info(f"Total package size: {size_mb:.2f} MB")
+        
+        if total_size > 8 * 1024 * 1024:  # 8MB limit
+            raise ValueError(f"Package size {size_mb:.2f} MB exceeds the 8MB limit for Agent Engine.")
+
+        yield clean_paths
 
 
 def parse_key_value_pairs(kv_string: str | None) -> dict[str, str]:
@@ -113,8 +194,9 @@ def print_deployment_success(
 )
 @click.option(
     "--location",
-    default="us-central1",
-    help="GCP region (defaults to us-central1)",
+    default=lambda: os.environ.get("GOOGLE_CLOUD_LOCATION", "us-central1"),
+    show_default="us-central1",
+    help="GCP region (defaults to GOOGLE_CLOUD_LOCATION or us-central1)",
 )
 @click.option(
     "--display-name",
@@ -231,6 +313,14 @@ def deploy_agent_engine_app(
     # Enable telemetry by default for Agent Engine
     env_vars.setdefault("GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY", "true")
     env_vars.setdefault("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "true")
+    
+    # Propagate common configuration from local environment
+    for key in ["USE_LOCAL_DB", "MODEL_NAME", "BQ_DATASET", "SPANNER_INSTANCE", "SPANNER_DATABASE"]:
+        if val := os.environ.get(key):
+            env_vars.setdefault(key, val)
+    
+    if os.environ.get("USE_LOCAL_DB") == "true":
+         env_vars.setdefault("SQLITE_DB_PATH", "/tmp/process_agent.db")
 
     if not project:
         _, project = google.auth.default()
@@ -283,23 +373,7 @@ def deploy_agent_engine_app(
     # Generate class methods spec from register_operations
     class_methods_list = generate_class_methods_from_agent(agent_instance)
 
-    config = AgentEngineConfig(
-        display_name=display_name,
-        description=description,
-        source_packages=source_packages_list,
-        entrypoint_module=entrypoint_module,
-        entrypoint_object=entrypoint_object,
-        class_methods=class_methods_list,
-        env_vars=env_vars,
-        service_account=service_account,
-        requirements_file=requirements_file,
-        labels=labels_dict,
-        min_instances=min_instances,
-        max_instances=max_instances,
-        resource_limits={"cpu": cpu, "memory": memory},
-        container_concurrency=container_concurrency,
-        agent_framework="google-adk",
-    )
+    display_name = os.getenv("DISPLAY_NAME") or "process-architect-agent"
 
     # Check if an agent with this name already exists
     existing_agents = list(client.agent_engines.list())
@@ -309,19 +383,55 @@ def deploy_agent_engine_app(
         if agent.api_resource.display_name == display_name
     ]
 
-    # Deploy the agent (create or update)
     if matching_agents:
         click.echo(f"\n📝 Updating existing agent: {display_name}")
     else:
         click.echo(f"\n🚀 Creating new agent: {display_name}")
 
     click.echo("🚀 Deploying to Vertex AI Agent Engine (this can take 3-5 minutes)...")
-    if matching_agents:
-        remote_agent = client.agent_engines.update(
-            name=matching_agents[0].api_resource.name, config=config
-        )
-    else:
-        remote_agent = client.agent_engines.create(config=config)
+
+    # Use clean packages to avoid uploading unnecessary files
+    # We change CWD to the temp dir so that the archive root contains 'app' directly
+    # instead of 'tmpXYZ/app'.
+    current_cwd = os.getcwd()
+    try:
+        with create_clean_packages(source_packages_list) as clean_source_packages:
+            if not clean_source_packages:
+                 raise ValueError("No packages to deploy.")
+
+            # Identify the temp directory where packages were copied
+            temp_dir = os.path.dirname(clean_source_packages[0])
+            os.chdir(temp_dir)
+            
+            # Use relative paths (e.g. "app")
+            relative_source_packages = [os.path.basename(p) for p in clean_source_packages]
+
+            config = AgentEngineConfig(
+                display_name=display_name,
+                description=description,
+                source_packages=relative_source_packages,
+                entrypoint_module=entrypoint_module,
+                entrypoint_object=entrypoint_object,
+                class_methods=class_methods_list,
+                env_vars=env_vars,
+                service_account=service_account,
+                requirements_file=requirements_file,
+                labels=labels_dict,
+                min_instances=min_instances,
+                max_instances=max_instances,
+                resource_limits={"cpu": cpu, "memory": memory},
+                container_concurrency=container_concurrency,
+                agent_framework="google-adk",
+            )
+
+            if matching_agents:
+                remote_agent = client.agent_engines.update(
+                    name=matching_agents[0].api_resource.name, config=config
+                )
+            else:
+                remote_agent = client.agent_engines.create(config=config)
+    finally:
+        os.chdir(current_cwd)
 
     write_deployment_metadata(remote_agent)
     print_deployment_success(remote_agent, location, project)

@@ -85,26 +85,4 @@ def test_upsert_process_sqlite(sqlite_tool):
     
     conn.close()
 
-def test_log_interaction(sqlite_tool):
-    """Test log communication."""
-    # First create a process to link to
-    process_data = {
-        "process": {"name": "Test Process", "key": "TEST_COMM", "owner_id": "user@example.com"}
-    }
-    sqlite_tool.upsert_process(process_data)
-    
-    success = sqlite_tool.log_communication(
-        process_key="TEST_COMM",
-        message="Hello World",
-        sender="User",
-        recipient="Agent"
-    )
-    assert success is True
-    
-    conn = sqlite_tool._get_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM process_communication_log WHERE message = 'Hello World'")
-    row = cursor.fetchone()
-    assert row is not None
-    assert row['sender'] == "User"
-    conn.close()
+

@@ -62,20 +62,23 @@ except ImportError:
 
 try:
     from ..common.agent_utils import load_system_prompt
-    from ..tools.visualization import VisualizationToolset
+    from ..tools.visualization import A2UIVisualizationToolset, BasicVisualizationToolset
 except ImportError:
     from common.agent_utils import load_system_prompt
-    from tools.visualization import VisualizationToolset
+    from tools.visualization import A2UIVisualizationToolset, BasicVisualizationToolset
 
 load_dotenv()
 
-visualization_toolset = VisualizationToolset()
+a2ui_enabled = os.getenv("A2UI_ENABLED", "true").lower() == "true"
+
+visualization_toolset = A2UIVisualizationToolset() if a2ui_enabled else BasicVisualizationToolset()
+prompt_file = "visualization_agent.md" if a2ui_enabled else "visualization_agent_no_a2ui.md"
 
 visualization_agent = Agent(
     name="visualization_agent",
     model="gemini-2.5-flash",
     description="Agent responsible for handling all visualization tasks for processes management.",
-    instruction=load_system_prompt("visualization_agent.md"),
+    instruction=load_system_prompt(prompt_file),
     tools=[
         visualization_toolset
     ],
@@ -85,4 +88,3 @@ visualization_agent = Agent(
 # Root agent is same as visualization_agent for this module if needed, 
 # but usually it's used as a tool found in other agents.
 root_agent = visualization_agent
-

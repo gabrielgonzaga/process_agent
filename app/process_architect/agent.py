@@ -62,17 +62,19 @@ def skip_summarization(callback_context, llm_request: LlmRequest) -> Optional[Ll
 
 governance_tool = GovernanceTool()
 
+a2ui_enabled = os.getenv("A2UI_ENABLED", "true").lower() == "true"
+prompt_file = "process_architect_system.md" if a2ui_enabled else "process_architect_system_no_a2ui.md"
+
 process_architect_agent = Agent(
     name="process_architect",
     model="gemini-2.5-flash",
-    instruction=load_system_prompt("process_architect_system.md"),
+    instruction=load_system_prompt(prompt_file),
     tools=[
         # 1. SIPOC Agent: Extracts structured process elements
         AgentTool(agent=sipoc_agent), 
         # 2. Governance: Logs changes and upserts process definitions to database
         governance_tool.log_change, 
         governance_tool.upsert_process,
-        governance_tool.log_communication,
         governance_tool.find_process,
         # 3. Visualization Agent: Visualizes the process flow
         AgentTool(agent=visualization_agent),

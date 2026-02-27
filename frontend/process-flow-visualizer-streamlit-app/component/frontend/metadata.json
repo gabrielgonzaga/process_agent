@@ -1,0 +1,5 @@
+{
+  "name": "Process Flow Visualizer",
+  "description": "Visualizes process data from Spanner (simulated with SQLite) using interactive graphs with swimlanes.",
+  "requestFramePermissions": []
+}

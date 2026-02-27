@@ -40,6 +40,13 @@ Output Schema (JSON Only):
             "type": "USER_TASK",
             "label": "Task Name",
             "metadata": {}
+        },
+        {
+            "id": "node_3",
+            "swimlane_id": "lane_1",
+            "type": "GATEWAY", 
+            "label": "Is approved?",
+            "metadata": {}
         }
     ],
     "transitions": [
@@ -60,3 +67,14 @@ Output Schema (JSON Only):
 3. Use the `visualization_agent` to generate the Mermaid diagram for the process steps.
 4. Return ONLY valid JSON properly formatted, including the `mermaid_diagram` field.
 5. If information is missing, infer reasonable defaults or leave empty/generic, but maintain the schema.
+
+**CRITICAL RULES:**
+
+1. **Node Types**: The `type` field in `nodes` is **MANDATORY**. You MUST assign one of the following types to every node:
+   - `START`: The starting point of the process.
+   - `END`: The end point of the process.
+   - `USER_TASK`: A task performed by a human.
+   - `SERVICE_TASK`: A task performed by a system/automated.
+   - `GATEWAY`: A decision point (e.g., Exclusive Gateway, Parallel Gateway).
+   
+2. **Missing Type**: NEVER output a node without a `type`. If unsure, default to `USER_TASK` for human steps or `SERVICE_TASK` for system steps.

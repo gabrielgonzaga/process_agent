@@ -52,6 +52,10 @@ class SpannerGovernanceTool:
             def _transaction_def(transaction):
                 # 1. Process
                 process_info = process_data.get("process", {})
+                # Fix for flattened data: if process_info is empty but we have top-level fields
+                if not process_info and ("name" in process_data or "key" in process_data):
+                     process_info = process_data
+
                 process_id = self._upsert_process_table(transaction, process_info)
 
                 # 2. Version
@@ -359,46 +363,6 @@ class SpannerGovernanceTool:
                 logger.error(f"Error logging change: {e}")
                 return False
 
-    def log_communication(self, process_key: str, message: str, channel: str = "EMAIL", sender: str = "SYSTEM", recipient: str = None, acknowledgement: bool = False, metadata: dict = None) -> bool:
-        """
-        Logs a communication event using a standalone transaction.
-        """
-        try:
-            def _log_comm_tx(transaction):
-                results = transaction.execute_sql(
-                    "SELECT id FROM process WHERE process_key = @key",
-                    params={"key": process_key},
-                    param_types={"key": param_types.STRING}
-                )
-                rows = list(results)
-                if not rows:
-                    logger.warning(f"Process key '{process_key}' not found.")
-                    return False
-                
-                process_id = rows[0][0]
-                new_id = uuid.uuid4().int & (1<<63)-1
-                
-                transaction.insert(
-                    "process_communication_log",
-                    columns=[
-                        "id", "process_id", "communication_date", "channel", 
-                        "message", "acknowledgement", "sender", "recipient", "metadata"
-                    ],
-                    values=[[
-                        new_id, process_id, datetime.now(timezone.utc), channel, 
-                        message, acknowledgement, sender, recipient, 
-                        metadata
-                    ]]
-                )
-                return True
-
-            self.database.run_in_transaction(_log_comm_tx)
-            return True
-            
-        except Exception as e:
-            logger.error(f"Error logging communication: {e}")
-            return False
-
     def check_expiry(self, processes: list) -> list:
         """
         Checks for expired processes.
@@ -425,20 +389,21 @@ class SpannerGovernanceTool:
             param_types_dict["name"] = param_types.STRING
             
         try:
-            results = self.instance.database(self.database_id).execute_sql(
-                query, params=params, param_types=param_types_dict
-            )
-            rows = list(results)
-            
-            result = []
-            for row in rows:
-                result.append({
-                    "id": row[2],  # process_key
-                    "db_id": row[0], # id
-                    "name": row[1], # name
-                    "owner_id": row[3] # owner_id
-                })
-            return result
+            with self.instance.database(self.database_id).snapshot() as snapshot:
+                results = snapshot.execute_sql(
+                    query, params=params, param_types=param_types_dict
+                )
+                rows = list(results)
+                
+                result = []
+                for row in rows:
+                    result.append({
+                        "id": row[2],  # process_key
+                        "db_id": row[0], # id
+                        "name": row[1], # name
+                        "owner_id": row[3] # owner_id
+                    })
+                return result
         except Exception as e:
             logger.error(f"Error finding processes (Spanner): {e}")
             return []
@@ -636,24 +601,6 @@ class GovernanceTool:
             bool: True if logged successfully, False otherwise.
         """
         return self._impl.log_change(process_id, version_id, new_value, field, old_value, reason, tool_context, transaction)
-
-    def log_communication(self, process_key: str, message: str, channel: str = "EMAIL", sender: str = "SYSTEM", recipient: str = None, acknowledgement: bool = False, metadata: dict = None) -> bool:
-        """
-        Logs a communication event related to a process.
-
-        Args:
-            process_key (str): Key of the process.
-            message (str): Content of the message.
-            channel (str, optional): Communication channel (e.g., EMAIL, SLACK). Defaults to "EMAIL".
-            sender (str, optional): Sender of the message. Defaults to "SYSTEM".
-            recipient (str, optional): Recipient of the message. Defaults to None.
-            acknowledgement (bool, optional): Whether acknowledgement is required/received. Defaults to False.
-            metadata (dict, optional): Additional metadata. Defaults to None.
-
-        Returns:
-            bool: True if logged successfully, False otherwise.
-        """
-        return self._impl.log_communication(process_key, message, channel, sender, recipient, acknowledgement, metadata)
 
     def check_expiry(self, processes: list) -> list:
         """
