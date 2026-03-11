@@ -61,11 +61,13 @@ class TestVisualizationToolset(unittest.TestCase):
     def test_get_tools(self):
         async def run_test():
             tools = await self.toolset.get_tools()
-            self.assertEqual(len(tools), 3)
+            self.assertEqual(len(tools), 5)
             names = [t.name for t in tools]
             self.assertIn("visualization_to_markdown", names)
             self.assertIn("visualization_to_mermaid", names)
             self.assertIn("visualization_to_process_overview", names)
+            self.assertIn("visualization_to_process_view", names)
+            self.assertIn("visualization_list_processes", names)
         
         asyncio.run(run_test())
 

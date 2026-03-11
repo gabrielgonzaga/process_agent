@@ -16,10 +16,15 @@ import os
 import uuid
 import pytest
 import asyncio
+import logging
 from dotenv import load_dotenv
+
+logging.basicConfig(level=logging.DEBUG)
 
 # Disable metrics to avoid errors
 os.environ["GOOGLE_CLOUD_SPANNER_DISABLE_BUILTIN_METRICS"] = "true"
+os.environ["OTEL_SDK_DISABLED"] = "true"
+os.environ["USE_LOCAL_DB"] = "false"
 
 from google.cloud import spanner
 from app.process_architect.agent import process_architect_agent
@@ -81,7 +86,7 @@ async def run_async_test():
         "1. Employee submits expense report. "
         "2. Manager approves it. "
         "3. Finance processes payment. "
-        "Please structure this and SAVE it to the database immediately."
+        "Please structure this for me."
     )
     
     # 4. Initialize Runner
@@ -99,7 +104,7 @@ async def run_async_test():
         session_id="integration_session"
     )
 
-    # 5. Run the Agent via Runner
+    # 5. Run the Agent via Runner (Turn 1: Request)
     print(f"\nSending Prompt: {prompt_text}")
     new_message = types.Content(role="user", parts=[types.Part(text=prompt_text)])
     
@@ -109,15 +114,33 @@ async def run_async_test():
         session_id="integration_session",
         new_message=new_message
     ):
-        # We accumulate the model response
         if event.content and event.content.parts:
             for part in event.content.parts:
                 if part.text:
                     response_text += part.text
-        # Optional: Print event for debugging
-        # print(f"Event: {event}")
+        await asyncio.sleep(2) # Throttle event loop to avoid rate limits
+
     
-    print(f"\nAgent Final Response: {response_text}")
+    print(f"\nAgent Final Response (Turn 1): {response_text}")
+
+    # Turn 2: Confirm save
+    confirm_text = "Yes, the visualization looks good. Please save it to the database now using the `governance_tool.upsert_process` tool."
+    print(f"\nSending Confirmation: {confirm_text}")
+    confirm_message = types.Content(role="user", parts=[types.Part(text=confirm_text)])
+
+    confirm_response_text = ""
+    async for event in runner.run_async(
+        user_id="integration_user",
+        session_id="integration_session",
+        new_message=confirm_message
+    ):
+        if event.content and event.content.parts:
+            for part in event.content.parts:
+                if part.text:
+                    confirm_response_text += part.text
+        await asyncio.sleep(2) # Throttle event loop to avoid rate limits
+
+    print(f"\nAgent Final Response (Turn 2): {confirm_response_text}")
     
     # 6. Verify Spanner Persistence
     spanner_client = spanner.Client(project=project_id)
@@ -130,7 +153,7 @@ async def run_async_test():
     
     print(f"Checking Spanner for process_key: {unique_key}")
     
-    for _ in range(10):
+    for _ in range(15):
         with database.snapshot() as snapshot:
             results = snapshot.execute_sql(
                 "SELECT id, name, process_key, owner_id FROM process WHERE process_key = @key",
@@ -141,7 +164,8 @@ async def run_async_test():
         
         if rows:
             break
-        await asyncio.sleep(2)
+        print("Process not found yet, waiting 5 seconds...")
+        await asyncio.sleep(5)
         
     assert len(rows) > 0, f"Process with key {unique_key} not found in Spanner"
     row = rows[0]

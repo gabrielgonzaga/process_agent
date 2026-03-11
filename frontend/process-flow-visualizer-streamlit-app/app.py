@@ -14,9 +14,19 @@
 
 import streamlit as st
 import pandas as pd
+import datetime
 from utils.database import Database
 # from utils.visualization import Visualizer # Replaced by Custom Component
 from component import process_flow_visualizer
+
+def sanitize_for_json(obj):
+    if isinstance(obj, dict):
+        return {k: sanitize_for_json(v) for k, v in obj.items()}
+    elif isinstance(obj, list):
+        return [sanitize_for_json(v) for v in obj]
+    elif isinstance(obj, datetime.datetime):
+        return obj.isoformat()
+    return obj
 
 # Page Config
 st.set_page_config(
@@ -83,7 +93,11 @@ if "process_id" in st.query_params:
 
 
 # CALL COMPONENT
-current_value = process_flow_visualizer(data=map_data, details=st.session_state.details, key="viz")
+current_value = process_flow_visualizer(
+    data=sanitize_for_json(map_data), 
+    details=sanitize_for_json(st.session_state.details), 
+    key="viz"
+)
 
 # Handle value change
 if current_value != st.session_state.last_value:

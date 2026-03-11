@@ -82,7 +82,12 @@ visualization_agent = Agent(
     tools=[
         visualization_toolset
     ],
-    before_model_callback=skip_summarization
+    before_model_callback=skip_summarization,
+    generate_content_config=types.GenerateContentConfig(
+        http_options=types.HttpOptions(
+            retry_options=types.HttpRetryOptions(initial_delay=2, attempts=5),
+        ),
+    )
 )
 
 # Root agent is same as visualization_agent for this module if needed, 

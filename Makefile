@@ -52,7 +52,7 @@ deploy:
 		--entrypoint-object=agent_engine \
 		--requirements-file=app/app_utils/.requirements.txt \
 		--display-name="process-architect-agent" \
-		--set-env-vars="A2UI_ENABLED=false,VISUALIZATION_URL=$$(cat frontend_url.cfg)"
+		--set-env-vars="A2UI_ENABLED=false,USE_LOCAL_DB=false,VISUALIZATION_URL=$$(cat frontend_url.cfg)"
 
 
 # Deploy the agent remotely (With A2UI)
@@ -65,7 +65,7 @@ deploy-a2ui:
 		--entrypoint-object=agent_engine \
 		--requirements-file=app/app_utils/.requirements.txt \
 		--display-name="process-architect-agent-a2ui" \
-		--set-env-vars="A2UI_ENABLED=true"
+		--set-env-vars="A2UI_ENABLED=true,USE_LOCAL_DB=false"
 
 # Alias for 'make deploy' for backward compatibility
 backend: deploy

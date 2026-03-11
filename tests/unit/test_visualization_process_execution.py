@@ -1,25 +1,15 @@
 import pytest
 from unittest.mock import MagicMock, patch, AsyncMock
 import json
-from app.visualization.agent import VisualizationAgent
-from app.tools.visualization import VisualizationToolset, ProcessData
+from google.adk import Agent
+from app.tools.visualization import A2UIVisualizationToolset as VisualizationToolset, ProcessData
 
 
 class TestVisualizationProcessMap:
     @pytest.fixture
     def agent(self):
         # Mock the model to avoid actual LLM calls
-        with patch("app.visualization.agent.VertexGemini") as MockModel:
-            mock_instance = MockModel.return_value
-            # Ensure the mock behaves like a Pydantic model if needed, 
-            # or just rely on the fact that we are patching the class used in default init if we pass None
-            # But here we want to pass a specific mock.
-            # The error says: Input should be a valid dictionary or instance of BaseLlm
-            # So we should probably use a real subclass of BaseLlm but mock its methods, 
-            # or rely on the agent's default init by mocking the import.
-            
-            # Let's try mocking the import in app.visualization.agent
-            pass
+        pass
 
         # Simpler approach: Create a dummy class inheriting from Model (BaseLlm)
         from google.adk.models import BaseLlm
@@ -37,7 +27,7 @@ class TestVisualizationProcessMap:
             def count_tokens(self, prompt: str) -> int:
                 return 10
                 
-        agent = VisualizationAgent(model=MockLlm())
+        agent = Agent(name="visualization_agent", model=MockLlm(), tools=[VisualizationToolset()])
         return agent
 
     @pytest.fixture
@@ -168,7 +158,7 @@ class TestVisualizationProcessMap:
         
         # 2. Initialize Agent and Runner
         # Let's mock the toolset creation in the agent
-        with patch("app.visualization.agent.VisualizationToolset") as MockToolsetClass:
+        with patch("app.visualization.agent.A2UIVisualizationToolset") as MockToolsetClass:
             # We want a real toolset but we want to capture the instance or spy on it
             real_toolset = VisualizationToolset()
             
@@ -176,7 +166,7 @@ class TestVisualizationProcessMap:
             with patch.object(real_toolset, 'render_process_view', wraps=real_toolset.render_process_view) as mock_render:
                 MockToolsetClass.return_value = real_toolset
                 
-                agent = VisualizationAgent(model=mock_llm)
+                agent = Agent(name="visualization_agent", model=mock_llm, tools=[real_toolset])
                 
                 # Verify our mock toolset is used
                 assert agent.tools[0] == real_toolset

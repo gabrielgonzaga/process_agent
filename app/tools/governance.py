@@ -117,6 +117,10 @@ class SpannerGovernanceTool:
         name = process_info.get("name", "Unnamed Process")
         owner_id = process_info.get("owner_id")
         current_status_code = process_info.get("current_status_code")
+        valid_statuses = {"BACKLOG", "ANALYSIS", "VALIDATED", "COMPLIANCE_ERROR", "ARCHIVED"}
+        if not current_status_code or current_status_code not in valid_statuses:
+            current_status_code = "BACKLOG"
+        
         category = process_info.get("category", "Uncategorized")
         
         # Check if exists by Key
@@ -353,7 +357,7 @@ class SpannerGovernanceTool:
             )
             return True
 
-        if transaction:
+        if transaction is not None:
             return _insert_log(transaction)
         else:
             try:

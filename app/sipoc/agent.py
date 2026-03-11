@@ -26,12 +26,18 @@ except ImportError:
     from visualization.agent import visualization_agent
 
 from google.adk.tools import AgentTool
+from google.genai import types
 
 sipoc_agent = Agent(
     name="sipoc_agent",
     model="gemini-2.5-flash",
     description="Agent responsible for converting process descriptions into structured JSON data conforming to the SIPOC model.",
     instruction=load_system_prompt("sipoc_system.md"),
-    tools=[AgentTool(agent=visualization_agent)]
+    tools=[AgentTool(agent=visualization_agent)],
+    generate_content_config=types.GenerateContentConfig(
+        http_options=types.HttpOptions(
+            retry_options=types.HttpRetryOptions(initial_delay=2, attempts=5),
+        ),
+    )
 )
 

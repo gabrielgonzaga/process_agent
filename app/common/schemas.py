@@ -10,7 +10,7 @@ class Process(BaseModel):
     owner_id: Optional[str] = Field(None, description="Owner of the process (e.g. email)")
     category: str = Field(default="Uncategorized", description="Category of the process (e.g., HR, Finance, IT)")
     description: Optional[str] = Field(None, description="Description of the process")
-    current_status_code: Optional[str] = Field(None, description="Current status (e.g. DRAFT, PUBLISHED)")
+    current_status_code: Optional[str] = Field(None, description="Current status (e.g. BACKLOG, ANALYSIS, VALIDATED)")
 
 class Role(BaseModel):
     id: str = Field(..., description="Unique identifier for the role")
@@ -40,7 +40,7 @@ class ProcessDependency(BaseModel):
     downstream_process_id: str
 
 class ProcessData(BaseModel):
-    process: Process = Field(..., description="Metadata about the process")
+    process: Optional[Process] = Field(None, description="Metadata about the process")
     roles: List[Role] = Field(default_factory=list, description="List of roles involved")
     swimlanes: List[Swimlane] = Field(default_factory=list, description="List of swimlanes")
     nodes: List[Node] = Field(default_factory=list, description="List of nodes in the process")

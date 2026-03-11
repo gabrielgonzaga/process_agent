@@ -112,7 +112,7 @@ class BasicVisualizationToolset(BaseToolset):
         # ... (Implementation omitted for brevity as it's just processing the dict)
         # Re-implementing essentially the same logic but safely
         
-        process_info = process_data.get("process", {})
+        process_info = process_data.get("process") or {}
         if isinstance(process_info, list): process_info = process_info[0] if process_info else {}
             
         process_name = process_info.get("name", "Unknown Process")
@@ -167,7 +167,7 @@ class BasicVisualizationToolset(BaseToolset):
     def to_mermaid(self, process_data: Dict) -> str:
         """ Converts process data to a Mermaid flowchart.
         """
-        process_info = process_data.get("process", {})
+        process_info = process_data.get("process") or {}
         if isinstance(process_info, list): process_info = process_info[0] if process_info else {}
             
         process_name = process_info.get("name", "ProcessFlow").replace('"', "'")

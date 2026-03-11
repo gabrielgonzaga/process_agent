@@ -79,7 +79,12 @@ process_architect_agent = Agent(
         # 3. Visualization Agent: Visualizes the process flow
         AgentTool(agent=visualization_agent),
     ],
-    before_model_callback=skip_summarization
+    before_model_callback=skip_summarization,
+    generate_content_config=types.GenerateContentConfig(
+        http_options=types.HttpOptions(
+            retry_options=types.HttpRetryOptions(initial_delay=2, attempts=5),
+        ),
+    )
 )
 
 root_agent = process_architect_agent
